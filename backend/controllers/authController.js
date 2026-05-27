@@ -6,8 +6,6 @@ const { sendWelcomeEmail } = require('../utils/email');
 exports.register = async (req, res) => {
     try {
         const { name, email, password } = req.body;
-
-        // Block registering with the designated ADMIN_EMAIL since the admin is auto-provisioned
         if (email && process.env.ADMIN_EMAIL && email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()) {
             return res.status(400).json({ message: "Registration not allowed for this email address." });
         }
@@ -18,10 +16,8 @@ exports.register = async (req, res) => {
         const salt = await bcrypt.genSalt(12);
         const hashedPassword = await bcrypt.hash(password, salt);
 
-        // Explicitly set the role to 'user' to prevent privilege escalation
         user = await User.create({ name, email, password: hashedPassword, role: 'user' });
        
-        // Send welcome email in background
         sendWelcomeEmail(email, name);
 
         res.status(201).json({ message: 'User registered successfully' });
@@ -35,7 +31,6 @@ exports.login = async (req, res) => {
     try {
         const { email, password } = req.body;
 
-        // Check if this is the dedicated admin login
         if (email && process.env.ADMIN_EMAIL && email.toLowerCase() === process.env.ADMIN_EMAIL.toLowerCase()) {
             if (password !== process.env.ADMIN_PASSWORD) {
                 return res.status(400).json({ message: 'Invalid Credentials' });
@@ -43,7 +38,6 @@ exports.login = async (req, res) => {
 
             let adminUser = await User.findOne({ email: email.toLowerCase() });
             
-            // Auto-provision admin user in database if they don't exist yet
             if (!adminUser) {
                 const salt = await bcrypt.genSalt(12);
                 const hashedPassword = await bcrypt.hash(process.env.ADMIN_PASSWORD, salt);
@@ -54,13 +48,11 @@ exports.login = async (req, res) => {
                     role: "admin"
                 });
             } else {
-                // Ensure their role is admin
                 let updateNeeded = false;
                 if (adminUser.role !== "admin") {
                     adminUser.role = "admin";
                     updateNeeded = true;
                 }
-                // Sync the database password with env password if it has changed
                 const isPasswordSync = await bcrypt.compare(password, adminUser.password);
                 if (!isPasswordSync) {
                     const salt = await bcrypt.genSalt(12);
@@ -87,8 +79,6 @@ exports.login = async (req, res) => {
                 }
             });
         }
-
-        // Normal user login logic
         const user = await User.findOne({ email });
         if (!user) return res.status(400).json({ message: 'User not found. Please Signup.' })
         
@@ -105,4 +95,4 @@ exports.login = async (req, res) => {
     } catch (err) {
         res.status(500).json({ message: err.message });
     }
-}
+}
